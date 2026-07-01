@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Agent Demo — Never Miss Another Call</title>
+<style>
+  :root {
+    --bg-0: #070a14;
+    --bg-1: #0c1122;
+    --card: rgba(255, 255, 255, 0.045);
+    --card-border: rgba(255, 255, 255, 0.09);
+    --ink: #eef1fb;
+    --ink-dim: #9aa3c0;
+    --ink-faint: #5d6685;
+    --violet: #8b5cf6;
+    --indigo: #6366f1;
+    --cyan: #22d3ee;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --bubble-ai: linear-gradient(135deg, #6366f1, #8b5cf6);
+    --bubble-cust: #232a44;
+    --radius: 20px;
+    font-size: 16px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body { height: 100%; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg-0);
+    color: var(--ink);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- ambient background ---------- */
+  .orbs { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+  .orb {
+    position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.35;
+    animation: drift 18s ease-in-out infinite alternate;
+  }
+  .orb-1 { width: 480px; height: 480px; background: #4338ca; top: -160px; left: -120px; }
+  .orb-2 { width: 420px; height: 420px; background: #7c3aed; bottom: -140px; right: -100px; animation-delay: -6s; }
+  .orb-3 { width: 300px; height: 300px; background: #0e7490; top: 45%; left: 55%; animation-delay: -12s; opacity: 0.22; }
+  @keyframes drift {
+    from { transform: translate(0, 0) scale(1); }
+    to   { transform: translate(60px, -40px) scale(1.15); }
+  }
+  .grid-overlay {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: radial-gradient(ellipse 80% 70% at 50% 40%, black 30%, transparent 75%);
+    -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 40%, black 30%, transparent 75%);
+  }
+
+  .stage {
+    position: relative; z-index: 1;
+    max-width: 1180px; margin: 0 auto;
+    padding: 40px 20px 60px;
+  }
+
+  /* ---------- header ---------- */
+  header { text-align: center; margin-bottom: 34px; }
+  .live-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--cyan);
+    border: 1px solid rgba(34, 211, 238, 0.35);
+    background: rgba(34, 211, 238, 0.08);
+    padding: 6px 14px; border-radius: 999px; margin-bottom: 18px;
+  }
+  .live-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--cyan);
+    animation: livePulse 1.6s ease-in-out infinite;
+  }
+  @keyframes livePulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.6); }
+    50%      { box-shadow: 0 0 0 7px rgba(34, 211, 238, 0); }
+  }
+  header h1 {
+    font-size: clamp(1.7rem, 4.5vw, 2.7rem);
+    font-weight: 800; letter-spacing: -0.02em; line-height: 1.15;
+  }
+  header h1 .grad {
+    background: linear-gradient(90deg, #818cf8, #c084fc, #22d3ee);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  header p {
+    margin-top: 12px; color: var(--ink-dim);
+    font-size: clamp(0.95rem, 2vw, 1.08rem); max-width: 620px;
+    margin-left: auto; margin-right: auto; line-height: 1.55;
+  }
+
+  /* ---------- journey stepper ---------- */
+  .journey {
+    display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+    gap: 6px; margin: 26px auto 36px; max-width: 980px;
+  }
+  .j-step {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 0.72rem; font-weight: 600; letter-spacing: 0.02em;
+    color: var(--ink-faint);
+    padding: 7px 12px; border-radius: 999px;
+    border: 1px solid transparent;
+    transition: all 0.45s ease;
+    white-space: nowrap;
+  }
+  .j-step .j-ico { font-size: 0.85rem; filter: grayscale(1) opacity(0.5); transition: filter 0.45s ease; }
+  .j-step.active {
+    color: var(--ink);
+    border-color: rgba(139, 92, 246, 0.5);
+    background: rgba(139, 92, 246, 0.14);
+    box-shadow: 0 0 22px rgba(139, 92, 246, 0.25);
+  }
+  .j-step.active .j-ico { filter: none; }
+  .j-step.done { color: var(--green); }
+  .j-step.done .j-ico { filter: none; }
+  .j-arrow { color: var(--ink-faint); font-size: 0.7rem; opacity: 0.6; }
+
+  /* ---------- layout ---------- */
+  .panels {
+    display: grid;
+    grid-template-columns: 350px minmax(0, 1fr);
+    gap: 26px;
+    align-items: start;
+  }
+  .right-col { display: grid; gap: 26px; }
+
+  /* ---------- phone ---------- */
+  .phone-wrap { display: flex; justify-content: center; position: relative; }
+  .phone {
+    width: 320px; max-width: 100%;
+    background: #10152b;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 44px;
+    padding: 14px 12px 18px;
+    box-shadow:
+      0 30px 80px rgba(0,0,0,0.55),
+      0 0 0 6px rgba(255,255,255,0.03),
+      inset 0 1px 0 rgba(255,255,255,0.08);
+    position: relative;
+    overflow: hidden;
+  }
+  .phone.ringing { animation: ringShake 0.5s ease-in-out infinite; }
+  @keyframes ringShake {
+    0%, 100% { transform: rotate(0deg); }
+    20% { transform: rotate(-1.4deg); }
+    40% { transform: rotate(1.4deg); }
+    60% { transform: rotate(-1deg); }
+    80% { transform: rotate(1deg); }
+  }
+  .notch {
+    width: 110px; height: 26px; background: #05070f;
+    border-radius: 999px; margin: 2px auto 8px;
+    position: relative; z-index: 3;
+  }
+  .statusbar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 0 16px 8px; font-size: 0.72rem; font-weight: 600; color: var(--ink-dim);
+  }
+  .screen {
+    background: #0a0e1e;
+    border-radius: 28px;
+    height: 480px;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+    position: relative;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .chat-header {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px;
+    background: rgba(255,255,255,0.04);
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    flex-shrink: 0;
+  }
+  .avatar {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: linear-gradient(135deg, #6366f1, #22d3ee);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.95rem; flex-shrink: 0;
+  }
+  .chat-header .who { line-height: 1.2; }
+  .chat-header .who b { font-size: 0.85rem; display: block; }
+  .chat-header .who span { font-size: 0.68rem; color: var(--green); display: flex; align-items: center; gap: 4px; }
+  .chat-header .who span::before {
+    content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block;
+  }
+
+  .chat {
+    flex: 1; overflow-y: auto; padding: 14px 12px 16px;
+    display: flex; flex-direction: column; gap: 10px;
+    scroll-behavior: smooth;
+  }
+  .chat::-webkit-scrollbar { width: 0; }
+
+  .bubble {
+    max-width: 82%;
+    padding: 10px 13px;
+    border-radius: 18px;
+    font-size: 0.82rem; line-height: 1.45;
+    animation: bubbleIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    word-wrap: break-word;
+  }
+  @keyframes bubbleIn {
+    from { opacity: 0; transform: translateY(14px) scale(0.85); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .bubble.ai {
+    align-self: flex-start;
+    background: var(--bubble-ai);
+    border-bottom-left-radius: 6px;
+    box-shadow: 0 6px 18px rgba(99, 102, 241, 0.35);
+  }
+  .bubble.cust {
+    align-self: flex-end;
+    background: var(--bubble-cust);
+    border-bottom-right-radius: 6px;
+  }
+  .bubble .slots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .bubble .slot {
+    font-size: 0.72rem; font-weight: 700;
+    background: rgba(255,255,255,0.18);
+    border: 1px solid rgba(255,255,255,0.3);
+    padding: 4px 9px; border-radius: 999px;
+  }
+  .bubble .slot.picked {
+    background: #fff; color: #4f46e5;
+    animation: slotPop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  @keyframes slotPop { from { transform: scale(0.6); } to { transform: scale(1); } }
+
+  .sys-note {
+    align-self: center; text-align: center;
+    font-size: 0.68rem; color: var(--ink-faint); font-weight: 600;
+    padding: 5px 12px; border-radius: 999px;
+    background: rgba(255,255,255,0.05);
+    animation: bubbleIn 0.4s ease both;
+  }
+  .sys-note.missed { color: var(--red); background: rgba(248, 113, 113, 0.1); }
+
+  .typing {
+    align-self: flex-start;
+    background: var(--bubble-cust);
+    border-radius: 18px; border-bottom-left-radius: 6px;
+    padding: 12px 15px;
+    display: flex; gap: 5px; align-items: center;
+    animation: bubbleIn 0.3s ease both;
+  }
+  .typing.ai-typing { background: linear-gradient(135deg, #6366f1, #8b5cf6); }
+  .typing.cust-typing { align-self: flex-end; border-bottom-left-radius: 18px; border-bottom-right-radius: 6px; }
+  .typing .dot {
+    width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,0.75);
+    animation: typingBounce 1.2s ease-in-out infinite;
+  }
+  .typing .dot:nth-child(2) { animation-delay: 0.15s; }
+  .typing .dot:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes typingBounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+    30% { transform: translateY(-5px); opacity: 1; }
+  }
+
+  /* incoming call overlay */
+  .call-overlay {
+    position: absolute; inset: 0; z-index: 5;
+    background: linear-gradient(180deg, #141a35 0%, #0a0e1e 100%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; text-align: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.5s ease;
+  }
+  .call-overlay.show { opacity: 1; }
+  .call-avatar {
+    width: 84px; height: 84px; border-radius: 50%;
+    background: linear-gradient(135deg, #f472b6, #fb923c);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 2rem; font-weight: 800; color: #fff;
+    position: relative;
+  }
+  .call-overlay.show .call-avatar::before,
+  .call-overlay.show .call-avatar::after {
+    content: ""; position: absolute; inset: -8px; border-radius: 50%;
+    border: 2px solid rgba(244, 114, 182, 0.5);
+    animation: ripple 1.6s ease-out infinite;
+  }
+  .call-overlay.show .call-avatar::after { animation-delay: 0.8s; }
+  @keyframes ripple {
+    from { transform: scale(1); opacity: 1; }
+    to   { transform: scale(1.7); opacity: 0; }
+  }
+  .call-overlay .caller-name { font-size: 1.25rem; font-weight: 700; }
+  .call-overlay .caller-sub { font-size: 0.8rem; color: var(--ink-dim); }
+  .call-overlay .call-state { font-size: 0.75rem; color: var(--amber); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  .call-btns { display: flex; gap: 40px; margin-top: 10px; }
+  .call-btn {
+    width: 56px; height: 56px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-size: 1.4rem;
+  }
+  .call-btn.decline { background: #ef4444; }
+  .call-btn.accept { background: #22c55e; animation: acceptBob 1s ease-in-out infinite; }
+  @keyframes acceptBob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+
+  /* ---------- cards (agent + crm) ---------- */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    padding: 20px 22px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.35);
+  }
+  .card-title {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--ink-dim); margin-bottom: 16px;
+  }
+  .card-title .chip {
+    margin-left: auto; font-size: 0.65rem; letter-spacing: 0.06em;
+    padding: 4px 10px; border-radius: 999px;
+    background: rgba(139, 92, 246, 0.15); color: #c4b5fd;
+    border: 1px solid rgba(139, 92, 246, 0.3);
+  }
+  .card-title .ico {
+    width: 28px; height: 28px; border-radius: 9px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; font-size: 0.9rem;
+    background: linear-gradient(135deg, rgba(99,102,241,0.35), rgba(139,92,246,0.35));
+    border: 1px solid rgba(139,92,246,0.4);
+  }
+
+  /* agent console */
+  .agent-steps { display: flex; flex-direction: column; gap: 4px; }
+  .a-step {
+    display: flex; align-items: center; gap: 12px;
+    padding: 9px 12px; border-radius: 12px;
+    opacity: 0.32;
+    transition: all 0.45s ease;
+    font-size: 0.85rem;
+  }
+  .a-step.active {
+    opacity: 1;
+    background: rgba(139, 92, 246, 0.1);
+    border-left: 3px solid var(--violet);
+    padding-left: 12px;
+  }
+  .a-step.done { opacity: 1; }
+  .a-step .a-ico {
+    width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; font-size: 0.85rem;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12);
+    position: relative;
+  }
+  .a-step.done .a-ico {
+    background: rgba(52, 211, 153, 0.15);
+    border-color: rgba(52, 211, 153, 0.5);
+  }
+  .a-step .a-label { line-height: 1.35; }
+  .a-step .a-label b { display: block; font-size: 0.84rem; font-weight: 600; }
+  .a-step .a-label span { font-size: 0.72rem; color: var(--ink-dim); display: block; margin-top: 1px; min-height: 0.9em; }
+  .a-step .a-check { display: none; color: var(--green); font-weight: 800; }
+  .a-step.done .a-ico .a-emoji { display: none; }
+  .a-step.done .a-check { display: block; animation: slotPop 0.35s ease both; }
+  .a-step .spinner {
+    display: none;
+    position: absolute; inset: -3px; border-radius: 50%;
+    border: 2px solid transparent; border-top-color: var(--violet); border-right-color: var(--violet);
+    animation: spin 0.8s linear infinite;
+  }
+  .a-step.active .spinner { display: block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* CRM */
+  .crm-contact {
+    display: flex; align-items: center; gap: 12px; margin-bottom: 14px;
+    opacity: 0.35; transition: opacity 0.5s ease;
+  }
+  .crm-contact.on { opacity: 1; }
+  .crm-avatar {
+    width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0;
+    background: linear-gradient(135deg, #f472b6, #fb923c);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 1rem; color: #fff;
+  }
+  .crm-contact .c-name { font-weight: 700; font-size: 0.95rem; }
+  .crm-contact .c-phone { font-size: 0.75rem; color: var(--ink-dim); margin-top: 2px; }
+  .status-pill {
+    margin-left: auto;
+    font-size: 0.68rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 5px 12px; border-radius: 999px;
+    background: rgba(251, 191, 36, 0.14); color: var(--amber);
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    transition: all 0.5s ease;
+    white-space: nowrap;
+  }
+  .status-pill.booked {
+    background: rgba(52, 211, 153, 0.14); color: var(--green);
+    border-color: rgba(52, 211, 153, 0.4);
+    animation: pillFlash 0.7s ease;
+  }
+  @keyframes pillFlash {
+    0% { transform: scale(0.8); box-shadow: 0 0 0 0 rgba(52,211,153,0.5); }
+    50% { transform: scale(1.1); box-shadow: 0 0 0 10px rgba(52,211,153,0); }
+    100% { transform: scale(1); }
+  }
+  .crm-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .crm-field {
+    background: rgba(255,255,255,0.035);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 12px; padding: 9px 12px;
+    min-height: 54px;
+  }
+  .crm-field .f-label {
+    font-size: 0.62rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase;
+    color: var(--ink-faint); margin-bottom: 3px;
+  }
+  .crm-field .f-value { font-size: 0.8rem; font-weight: 600; color: var(--ink-faint); transition: color 0.4s ease; }
+  .crm-field.filled { border-color: rgba(139, 92, 246, 0.35); animation: fieldGlow 0.9s ease; }
+  .crm-field.filled .f-value { color: var(--ink); }
+  @keyframes fieldGlow {
+    0% { background: rgba(139, 92, 246, 0.22); }
+    100% { background: rgba(255,255,255,0.035); }
+  }
+  .crm-field.wide { grid-column: 1 / -1; }
+  .crm-note {
+    margin-top: 10px; font-size: 0.75rem; line-height: 1.5; color: var(--ink-dim);
+    background: rgba(255,255,255,0.03); border-left: 3px solid var(--violet);
+    border-radius: 0 10px 10px 0; padding: 9px 12px;
+    opacity: 0; transform: translateY(8px); transition: all 0.5s ease;
+  }
+  .crm-note.on { opacity: 1; transform: translateY(0); }
+  .crm-note b { color: #c4b5fd; }
+
+  /* ---------- results bar ---------- */
+  .results {
+    margin-top: 30px;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+    opacity: 0; transform: translateY(16px);
+    transition: all 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .results.on { opacity: 1; transform: translateY(0); }
+  .stat {
+    text-align: center; padding: 18px 12px;
+    background: var(--card); border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+  }
+  .stat .s-num {
+    font-size: clamp(1.4rem, 3.5vw, 2rem); font-weight: 800; letter-spacing: -0.02em;
+    background: linear-gradient(90deg, #34d399, #22d3ee);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .stat .s-label { font-size: 0.72rem; color: var(--ink-dim); margin-top: 5px; font-weight: 600; letter-spacing: 0.04em; }
+
+  .tagline {
+    text-align: center; margin-top: 28px; color: var(--ink-dim); font-size: 0.9rem;
+    opacity: 0; transition: opacity 0.8s ease 0.3s;
+  }
+  .tagline.on { opacity: 1; }
+  .tagline b { color: var(--ink); }
+
+  /* success flash across the whole flow */
+  .booked-banner {
+    position: fixed; left: 50%; top: 18px; transform: translateX(-50%) translateY(-80px);
+    z-index: 50;
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(6, 24, 18, 0.92);
+    border: 1px solid rgba(52, 211, 153, 0.5);
+    color: var(--green);
+    font-size: 0.85rem; font-weight: 700;
+    padding: 12px 22px; border-radius: 999px;
+    box-shadow: 0 12px 40px rgba(52, 211, 153, 0.25);
+    transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+    backdrop-filter: blur(10px);
+    white-space: nowrap;
+  }
+  .booked-banner.show { transform: translateX(-50%) translateY(0); }
+
+  /* confetti */
+  .confetti-piece {
+    position: fixed; width: 8px; height: 8px; z-index: 40; top: -12px;
+    animation: confettiFall linear forwards;
+    pointer-events: none;
+  }
+  @keyframes confettiFall {
+    to { transform: translateY(110vh) rotate(720deg); opacity: 0.2; }
+  }
+
+  /* replay progress */
+  .loop-note {
+    text-align: center; margin-top: 22px; font-size: 0.72rem; color: var(--ink-faint);
+    letter-spacing: 0.06em; text-transform: uppercase; font-weight: 600;
+  }
+  .loop-bar {
+    width: 130px; height: 3px; border-radius: 999px; margin: 8px auto 0;
+    background: rgba(255,255,255,0.08); overflow: hidden;
+  }
+  .loop-bar i {
+    display: block; height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--indigo), var(--cyan));
+    border-radius: 999px;
+    transition: width 0.3s linear;
+  }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 860px) {
+    .stage { padding: 28px 14px 48px; }
+    .panels { grid-template-columns: 1fr; }
+    .phone { width: 300px; }
+    .screen { height: 440px; }
+    .journey { gap: 4px; }
+    .j-step { font-size: 0.64rem; padding: 5px 9px; }
+    .j-arrow { display: none; }
+    .results { grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    .stat { padding: 14px 8px; }
+    .crm-fields { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 420px) {
+    .results { grid-template-columns: 1fr; }
+    .crm-fields { grid-template-columns: 1fr; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.001s !important; transition-duration: 0.001s !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="orbs">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+<div class="grid-overlay"></div>
+
+<div class="booked-banner" id="bookedBanner">✅ Appointment booked &amp; customer confirmed — no human needed</div>
+
+<div class="stage">
+  <header>
+    <div class="live-badge"><span class="live-dot"></span> Live Demo — AI Receptionist</div>
+    <h1>Every missed call becomes a <span class="grad">booked appointment</span></h1>
+    <p>Watch what happens when a customer calls <b>Summit Plumbing &amp; Heating</b> while the whole crew is out on jobs. No voicemail. No lost lead. No human required.</p>
+  </header>
+
+  <div class="journey" id="journey">
+    <div class="j-step" data-j="0"><span class="j-ico">📞</span> Missed Call</div>
+    <span class="j-arrow">›</span>
+    <div class="j-step" data-j="1"><span class="j-ico">🤖</span> AI Responds</div>
+    <span class="j-arrow">›</span>
+    <div class="j-step" data-j="2"><span class="j-ico">💡</span> Understands</div>
+    <span class="j-arrow">›</span>
+    <div class="j-step" data-j="3"><span class="j-ico">📅</span> Checks Calendar</div>
+    <span class="j-arrow">›</span>
+    <div class="j-step" data-j="4"><span class="j-ico">✅</span> Books It</div>
+    <span class="j-arrow">›</span>
+    <div class="j-step" data-j="5"><span class="j-ico">💬</span> Confirms</div>
+    <span class="j-arrow">›</span>
+    <div class="j-step" data-j="6"><span class="j-ico">📇</span> Updates CRM</div>
+  </div>
+
+  <div class="panels">
+    <!-- ============ PHONE ============ -->
+    <div class="phone-wrap">
+      <div class="phone" id="phone">
+        <div class="notch"></div>
+        <div class="statusbar"><span>2:47 PM</span><span>📶 🔋 94%</span></div>
+        <div class="screen">
+          <div class="chat-header">
+            <div class="avatar">🤖</div>
+            <div class="who">
+              <b>Summit Plumbing &amp; Heating</b>
+              <span>AI assistant · replies in seconds</span>
+            </div>
+          </div>
+          <div class="chat" id="chat"></div>
+
+          <div class="call-overlay" id="callOverlay">
+            <div class="call-avatar">SM</div>
+            <div>
+              <div class="caller-name">Sarah Mitchell</div>
+              <div class="caller-sub">mobile · (555) 014-2837</div>
+            </div>
+            <div class="call-state" id="callState">Incoming call…</div>
+            <div class="call-btns">
+              <div class="call-btn decline">✕</div>
+              <div class="call-btn accept">📞</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ RIGHT COLUMN ============ -->
+    <div class="right-col">
+
+      <!-- agent console -->
+      <div class="card">
+        <div class="card-title">
+          <span class="ico">🤖</span> AI Agent — Live Activity
+          <span class="chip" id="agentChip">Standing by</span>
+        </div>
+        <div class="agent-steps" id="agentSteps">
+          <div class="a-step" data-s="0">
+            <div class="a-ico"><span class="a-emoji">📞</span><span class="a-check">✓</span><span class="spinner"></span></div>
+            <div class="a-label"><b>Missed call detected</b><span data-sub></span></div>
+          </div>
+          <div class="a-step" data-s="1">
+            <div class="a-ico"><span class="a-emoji">⚡</span><span class="a-check">✓</span><span class="spinner"></span></div>
+            <div class="a-label"><b>Instant text-back sent</b><span data-sub></span></div>
+          </div>
+          <div class="a-step" data-s="2">
+            <div class="a-ico"><span class="a-emoji">💡</span><span class="a-check">✓</span><span class="spinner"></span></div>
+            <div class="a-label"><b>Request understood</b><span data-sub></span></div>
+          </div>
+          <div class="a-step" data-s="3">
+            <div class="a-ico"><span class="a-emoji">📅</span><span class="a-check">✓</span><span class="spinner"></span></div>
+            <div class="a-label"><b>Calendar checked</b><span data-sub></span></div>
+          </div>
+          <div class="a-step" data-s="4">
+            <div class="a-ico"><span class="a-emoji">🗓️</span><span class="a-check">✓</span><span class="spinner"></span></div>
+            <div class="a-label"><b>Appointment booked</b><span data-sub></span></div>
+          </div>
+          <div class="a-step" data-s="5">
+            <div class="a-ico"><span class="a-emoji">💬</span><span class="a-check">✓</span><span class="spinner"></span></div>
+            <div class="a-label"><b>Confirmation sent</b><span data-sub></span></div>
+          </div>
+          <div class="a-step" data-s="6">
+            <div class="a-ico"><span class="a-emoji">📇</span><span class="a-check">✓</span><span class="spinner"></span></div>
+            <div class="a-label"><b>CRM updated</b><span data-sub></span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CRM -->
+      <div class="card">
+        <div class="card-title">
+          <span class="ico">📇</span> CRM — Customer Record
+          <span class="chip" id="crmChip">Auto-synced</span>
+        </div>
+        <div class="crm-contact" id="crmContact">
+          <div class="crm-avatar">SM</div>
+          <div>
+            <div class="c-name">Sarah Mitchell</div>
+            <div class="c-phone">(555) 014-2837 · Maple Grove</div>
+          </div>
+          <div class="status-pill" id="statusPill">New Lead</div>
+        </div>
+        <div class="crm-fields">
+          <div class="crm-field" data-f="source"><div class="f-label">Lead Source</div><div class="f-value">—</div></div>
+          <div class="crm-field" data-f="service"><div class="f-label">Service Needed</div><div class="f-value">—</div></div>
+          <div class="crm-field" data-f="appt"><div class="f-label">Appointment</div><div class="f-value">—</div></div>
+          <div class="crm-field" data-f="tech"><div class="f-label">Assigned Tech</div><div class="f-value">—</div></div>
+          <div class="crm-field wide" data-f="value"><div class="f-label">Estimated Job Value</div><div class="f-value">—</div></div>
+        </div>
+        <div class="crm-note" id="crmNote">
+          <b>AI note:</b> Customer reports a kitchen faucet leaking since this morning; worried about cabinet damage. Booked first available Thursday slot. Confirmation SMS delivered. Reminder scheduled for Wed 5 PM.
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- results -->
+  <div class="results" id="results">
+    <div class="stat"><div class="s-num" id="statTime">0s</div><div class="s-label">Response time</div></div>
+    <div class="stat"><div class="s-num" id="statValue">$0</div><div class="s-label">Revenue captured</div></div>
+    <div class="stat"><div class="s-num" id="statOwner">0 min</div><div class="s-label">Of the owner's time used</div></div>
+  </div>
+
+  <div class="tagline" id="tagline">
+    <b>62% of calls to small businesses go unanswered.</b> Your AI agent answers every single one — nights, weekends, and while you're on the job.
+  </div>
+
+  <div class="loop-note" id="loopNote">Demo replays automatically</div>
+  <div class="loop-bar"><i id="loopBarFill"></i></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var chat = document.getElementById("chat");
+  var phone = document.getElementById("phone");
+  var callOverlay = document.getElementById("callOverlay");
+  var callState = document.getElementById("callState");
+  var agentChip = document.getElementById("agentChip");
+  var statusPill = document.getElementById("statusPill");
+  var crmContact = document.getElementById("crmContact");
+  var crmNote = document.getElementById("crmNote");
+  var results = document.getElementById("results");
+  var tagline = document.getElementById("tagline");
+  var bookedBanner = document.getElementById("bookedBanner");
+  var loopBarFill = document.getElementById("loopBarFill");
+
+  var timers = [];
+  function at(ms, fn) { timers.push(setTimeout(fn, ms)); }
+
+  function scrollChat() { chat.scrollTop = chat.scrollHeight; }
+
+  // ---------- chat helpers ----------
+  var typingEl = null;
+  function showTyping(who) {
+    hideTyping();
+    typingEl = document.createElement("div");
+    typingEl.className = "typing " + (who === "ai" ? "ai-typing" : "cust-typing");
+    typingEl.innerHTML = '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+    chat.appendChild(typingEl);
+    scrollChat();
+  }
+  function hideTyping() {
+    if (typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
+    typingEl = null;
+  }
+  function bubble(who, html) {
+    hideTyping();
+    var b = document.createElement("div");
+    b.className = "bubble " + who;
+    b.innerHTML = html;
+    chat.appendChild(b);
+    scrollChat();
+    return b;
+  }
+  function sysNote(html, missed) {
+    var n = document.createElement("div");
+    n.className = "sys-note" + (missed ? " missed" : "");
+    n.innerHTML = html;
+    chat.appendChild(n);
+    scrollChat();
+  }
+
+  // ---------- journey stepper ----------
+  function journey(idx, state) {
+    var steps = document.querySelectorAll(".j-step");
+    steps.forEach(function (s) {
+      var i = parseInt(s.getAttribute("data-j"), 10);
+      s.classList.remove("active");
+      if (i === idx && state === "active") s.classList.add("active");
+      if (i < idx || (i === idx && state === "done")) s.classList.add("done");
+    });
+  }
+
+  // ---------- agent console ----------
+  function agentStep(idx, state, sub) {
+    var el = document.querySelector('.a-step[data-s="' + idx + '"]');
+    if (!el) return;
+    el.classList.remove("active");
+    if (state === "active") el.classList.add("active");
+    if (state === "done") el.classList.add("done");
+    if (sub !== undefined) el.querySelector("[data-sub]").textContent = sub;
+  }
+
+  // ---------- CRM ----------
+  function crmFill(field, value) {
+    var el = document.querySelector('.crm-field[data-f="' + field + '"]');
+    if (!el) return;
+    el.querySelector(".f-value").textContent = value;
+    el.classList.remove("filled");
+    void el.offsetWidth; /* restart glow animation */
+    el.classList.add("filled");
+  }
+
+  // ---------- counters ----------
+  function countUp(el, target, format, dur) {
+    var start = performance.now();
+    function tick(now) {
+      var p = Math.min(1, (now - start) / dur);
+      var eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = format(Math.round(target * eased));
+      if (p < 1) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // ---------- confetti ----------
+  function confetti() {
+    var colors = ["#8b5cf6", "#22d3ee", "#34d399", "#fbbf24", "#f472b6"];
+    for (var i = 0; i < 36; i++) {
+      var c = document.createElement("div");
+      c.className = "confetti-piece";
+      c.style.left = Math.random() * 100 + "vw";
+      c.style.background = colors[i % colors.length];
+      c.style.borderRadius = Math.random() > 0.5 ? "50%" : "2px";
+      c.style.animationDuration = 2.2 + Math.random() * 1.8 + "s";
+      c.style.animationDelay = Math.random() * 0.6 + "s";
+      c.style.width = c.style.height = 5 + Math.random() * 6 + "px";
+      document.body.appendChild(c);
+      (function (piece) {
+        setTimeout(function () { if (piece.parentNode) piece.parentNode.removeChild(piece); }, 5000);
+      })(c);
+    }
+  }
+
+  // ---------- reset ----------
+  function reset() {
+    timers.forEach(clearTimeout);
+    timers = [];
+    chat.innerHTML = "";
+    hideTyping();
+    callOverlay.classList.remove("show");
+    phone.classList.remove("ringing");
+    callState.textContent = "Incoming call…";
+    agentChip.textContent = "Standing by";
+    statusPill.textContent = "New Lead";
+    statusPill.classList.remove("booked");
+    crmContact.classList.remove("on");
+    crmNote.classList.remove("on");
+    results.classList.remove("on");
+    tagline.classList.remove("on");
+    bookedBanner.classList.remove("show");
+    loopBarFill.style.width = "0%";
+    document.getElementById("statTime").textContent = "0s";
+    document.getElementById("statValue").textContent = "$0";
+    document.getElementById("statOwner").textContent = "0 min";
+    document.querySelectorAll(".j-step").forEach(function (s) { s.classList.remove("active", "done"); });
+    document.querySelectorAll(".a-step").forEach(function (s) {
+      s.classList.remove("active", "done");
+      s.querySelector("[data-sub]").textContent = "";
+    });
+    document.querySelectorAll(".crm-field").forEach(function (f) {
+      f.classList.remove("filled");
+      f.querySelector(".f-value").textContent = "—";
+    });
+  }
+
+  // ---------- the show ----------
+  var TOTAL = 33000;
+
+  function play() {
+    reset();
+
+    // loop progress bar
+    var barStart = performance.now();
+    (function barTick() {
+      var p = Math.min(1, (performance.now() - barStart) / TOTAL);
+      loopBarFill.style.width = (p * 100).toFixed(1) + "%";
+      if (p < 1) timers.push(setTimeout(barTick, 200));
+    })();
+
+    // — Scene 1: the call comes in and gets missed —
+    at(600, function () {
+      callOverlay.classList.add("show");
+      phone.classList.add("ringing");
+      journey(0, "active");
+      agentChip.textContent = "Monitoring lines";
+    });
+    at(3600, function () {
+      phone.classList.remove("ringing");
+      callState.textContent = "No answer — crew is on a job";
+      callState.style.color = "#f87171";
+    });
+    at(4700, function () {
+      callOverlay.classList.remove("show");
+      callState.style.color = "";
+      sysNote("📵 Missed call — Sarah Mitchell · 2:47 PM", true);
+      journey(0, "done");
+      agentStep(0, "done", "Sarah Mitchell · (555) 014-2837 · 2:47 PM");
+      agentChip.textContent = "Engaging…";
+    });
+
+    // — Scene 2: AI texts back instantly —
+    at(5300, function () {
+      journey(1, "active");
+      agentStep(1, "active", "Composing SMS reply…");
+      showTyping("ai");
+    });
+    at(6700, function () {
+      bubble("ai", "Hi Sarah, this is <b>Ava</b>, the assistant at Summit Plumbing &amp; Heating 👋 Sorry we missed your call — the whole crew is out on jobs. How can we help you today?");
+      agentStep(1, "done", "Replied 8 seconds after the missed call");
+      journey(1, "done");
+      agentChip.textContent = "In conversation";
+    });
+
+    // — Scene 3: customer explains, AI understands —
+    at(8200, function () { showTyping("cust"); });
+    at(10300, function () {
+      bubble("cust", "Oh great, thanks for the quick reply! My kitchen faucet started leaking this morning and it's getting worse. Can someone come out this week?");
+      journey(2, "active");
+      agentStep(2, "active", "Analyzing request…");
+    });
+    at(11800, function () {
+      agentStep(2, "done", "Intent: repair · Issue: kitchen faucet leak · Urgency: this week");
+      journey(2, "done");
+      crmContact.classList.add("on");
+      crmFill("source", "📵 Missed call → AI text-back");
+      crmFill("service", "Kitchen faucet leak repair");
+    });
+
+    // — Scene 4: calendar check —
+    at(12300, function () {
+      journey(3, "active");
+      agentStep(3, "active", "Querying booking calendar…");
+    });
+    at(14000, function () {
+      agentStep(3, "done", "3 openings found this week");
+      journey(3, "done");
+      showTyping("ai");
+    });
+    at(15400, function () {
+      bubble("ai",
+        "That sounds frustrating — we can absolutely get that fixed this week. Here's what we have open:" +
+        '<div class="slots">' +
+        '<span class="slot" data-slot="0">Tue · 9:00 AM</span>' +
+        '<span class="slot" data-slot="1">Wed · 2:30 PM</span>' +
+        '<span class="slot" data-slot="2">Thu · 10:30 AM</span>' +
+        "</div>Which works best for you?");
+    });
+
+    // — Scene 5: customer picks, AI books —
+    at(17400, function () { showTyping("cust"); });
+    at(19100, function () {
+      bubble("cust", "Thursday at 10:30 would be perfect 🙌");
+      var picked = document.querySelector('.slot[data-slot="2"]');
+      if (picked) picked.classList.add("picked");
+    });
+    at(19800, function () {
+      journey(4, "active");
+      agentStep(4, "active", "Reserving Thu, Jul 3 · 10:30 AM…");
+    });
+    at(21400, function () {
+      agentStep(4, "done", "Booked: Thu, Jul 3 · 10:30 AM · Tech: Mike R.");
+      journey(4, "done");
+      crmFill("appt", "Thu, Jul 3 · 10:30 AM");
+      crmFill("tech", "Mike R. · Van #2");
+    });
+
+    // — Scene 6: confirmation SMS —
+    at(21900, function () {
+      journey(5, "active");
+      agentStep(5, "active", "Sending confirmation…");
+      showTyping("ai");
+    });
+    at(23300, function () {
+      bubble("ai", "You're all set, Sarah! ✅<br><br><b>Summit Plumbing &amp; Heating</b><br>🗓️ Thu, Jul 3 · 10:30 AM<br>🔧 Kitchen faucet leak repair<br>👨‍🔧 Mike R. will text when he's on the way.<br><br>Reply <b>R</b> anytime to reschedule.");
+      agentStep(5, "done", "Confirmation + Wed 5 PM reminder scheduled");
+      journey(5, "done");
+    });
+    at(25200, function () { showTyping("cust"); });
+    at(26400, function () {
+      bubble("cust", "Perfect, thank you so much!! See you Thursday 😊");
+    });
+
+    // — Scene 7: CRM finale —
+    at(27000, function () {
+      journey(6, "active");
+      agentStep(6, "active", "Syncing customer record…");
+    });
+    at(28200, function () {
+      agentStep(6, "done", "Contact, job, and notes synced automatically");
+      journey(6, "done");
+      statusPill.textContent = "✓ Booked";
+      statusPill.classList.add("booked");
+      crmFill("value", "$180 — faucet repair (avg. ticket)");
+      crmNote.classList.add("on");
+      agentChip.textContent = "Job done ✓";
+    });
+
+    // — Scene 8: payoff —
+    at(29000, function () {
+      bookedBanner.classList.add("show");
+      confetti();
+      results.classList.add("on");
+      tagline.classList.add("on");
+      countUp(document.getElementById("statTime"), 8, function (v) { return v + "s"; }, 900);
+      countUp(document.getElementById("statValue"), 180, function (v) { return "$" + v; }, 1300);
+      document.getElementById("statOwner").textContent = "0 min";
+    });
+    at(32200, function () { bookedBanner.classList.remove("show"); });
+
+    // loop
+    at(TOTAL + 1200, play);
+  }
+
+  play();
+})();
+</script>
+</body>
+</html>
